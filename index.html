@@ -97,7 +97,6 @@
       <button id="mark-done-btn" class="primary" style="width:100%; padding:14px; margin-top:20px;" onclick="toggleDoneCurrent()">
         標記今日已完成
       </button>
-      <!-- 上一天 / 下一天導航列 -->
       <div class="reader-nav">
         <button id="prev-day-btn" onclick="stepReading(-1)">← 上一天進度</button>
         <button id="next-day-btn" onclick="stepReading(1)">下一天進度 →</button>
@@ -127,6 +126,12 @@
   </div>
 
   <script>
+    // ===== 在這裡填入您放在 GitHub 上的 CSV 檔名（支援多份） =====
+    const AUTO_LOAD_CSVS = [
+      './2027_q1.csv'
+      // ,'./2027_yearly.csv'
+    ];
+
     const USFM_TO_ABBREV = {
       GEN: ['gn', 'gen'], EXO: ['ex', 'exo'], LEV: ['lv', 'lev'], NUM: ['nm', 'num'], DEU: ['dt', 'deu'],
       JOS: ['js', 'jos'], JDG: ['jud', 'jdg'], RUT: ['rt', 'rut'], '1SA': ['1sm', '1sa'], '2SA': ['2sm', '2sa'],
@@ -150,19 +155,11 @@
     try {
       plans = JSON.parse(localStorage.getItem('bible_plans')) || {};
     } catch (e) { plans = {}; }
-    if (!Object.keys(plans).length) {
-      plans = {
-        '範例進度': [
-          { date: new Date().toISOString().slice(0, 10), passage_label: '詩篇 82:1-8', bible_ref: 'PSA.82.1-8' },
-          { date: new Date().toISOString().slice(0, 10), passage_label: '創世記 1:1-5', bible_ref: 'GEN.1.1-5' }
-        ]
-      };
-    }
 
     let doneMap = {};
     try { doneMap = JSON.parse(localStorage.getItem('bible_done')) || {}; } catch (e) { doneMap = {}; }
 
-    let currentPlan = localStorage.getItem('current_plan') || Object.keys(plans)[0];
+    let currentPlan = localStorage.getItem('current_plan') || Object.keys(plans)[0] || '';
     let currentDate = new Date().toISOString().slice(0, 10);
     let activeRefKey = '';
     let activePlanIndex = -1;
@@ -170,6 +167,51 @@
     // 註冊 Service Worker
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    // 通用 CSV 解析函式
+    function parseCsvText(csvText, fallbackName) {
+      const lines = csvText.replace(/^\uFEFF/, '').trim().split(/\r?\n/);
+      let planNameFromCsv = '';
+      const rows = lines.slice(1).map(line => {
+        const [date, plan_name, passage_label, bible_ref] = line.split(',').map(s => s?.trim());
+        if (!planNameFromCsv && plan_name) planNameFromCsv = plan_name;
+        return { date, passage_label, bible_ref };
+      }).filter(r => r.date && r.passage_label && r.bible_ref);
+      return { name: planNameFromCsv || fallbackName, rows };
+    }
+
+    // 自動從 GitHub 讀取 AUTO_LOAD_CSVS 清單中的檔案
+    async function loadRemoteCsvPlans() {
+      let loadedAny = false;
+      for (const path of AUTO_LOAD_CSVS) {
+        try {
+          const res = await fetch(path);
+          if (!res.ok) continue;
+          const text = await res.text();
+          const fallbackName = path.split('/').pop().replace(/\.csv$/i, '');
+          const parsed = parseCsvText(text, fallbackName);
+          if (parsed.rows.length) {
+            plans[parsed.name] = parsed.rows;
+            if (!currentPlan || !plans[currentPlan]) currentPlan = parsed.name;
+            loadedAny = true;
+          }
+        } catch (err) {
+          console.warn('自動讀取 CSV 失敗：', path, err);
+        }
+      }
+      if (loadedAny) {
+        localStorage.setItem('bible_plans', JSON.stringify(plans));
+        localStorage.setItem('current_plan', currentPlan);
+      } else if (!Object.keys(plans).length) {
+        // 若 GitHub 讀不到且本機也沒有任何匯入資料，提供一筆範例避免空白
+        plans['範例進度'] = [
+          { date: new Date().toISOString().slice(0, 10), passage_label: '詩篇 82:1-8', bible_ref: 'PSA.82.1-8' }
+        ];
+        currentPlan = '範例進度';
+      }
+      renderPlanOptions();
+      renderList();
     }
 
     // 載入離線聖經 JSON 並更新狀態提示
@@ -204,8 +246,10 @@
     const planSelect = document.getElementById('plan-select');
     const datePicker = document.getElementById('date-picker');
     function renderPlanOptions() {
-      if (!plans[currentPlan]) currentPlan = Object.keys(plans)[0];
-      planSelect.innerHTML = Object.keys(plans)
+      const keys = Object.keys(plans);
+      if (!keys.length) return;
+      if (!plans[currentPlan]) currentPlan = keys[0];
+      planSelect.innerHTML = keys
         .map(k => `<option value="${k}" ${k === currentPlan ? 'selected' : ''}>${k}</option>`)
         .join('');
     }
@@ -284,7 +328,6 @@
       document.getElementById('reader-date-label').textContent = rowDate;
       document.getElementById('mark-done-btn').textContent = doneMap[key] ? '取消已完成' : '標記今日已完成';
 
-      // 更新上一天 / 下一天按鈕狀態
       document.getElementById('prev-day-btn').disabled = activePlanIndex <= 0;
       document.getElementById('next-day-btn').disabled = activePlanIndex < 0 || activePlanIndex >= planRows.length - 1;
 
@@ -335,7 +378,6 @@
         .join('');
     }
 
-    // 切換上一天 / 下一天進度
     function stepReading(delta) {
       const planRows = plans[currentPlan] || [];
       const targetIdx = activePlanIndex + delta;
@@ -359,28 +401,22 @@
       document.getElementById('mark-done-btn').textContent = doneMap[activeRefKey] ? '取消已完成' : '標記今日已完成';
     }
 
+    // 保留本機手動匯入按鈕
     document.getElementById('csv-input').addEventListener('change', (e) => {
       const file = e.target.files[0];
       if (!file) return;
       const reader = new FileReader();
       reader.onload = (ev) => {
-        const lines = ev.target.result.trim().split(/\r?\n/);
         const fallbackName = file.name.replace(/\.csv$/i, '');
-        let planNameFromCsv = '';
-        const rows = lines.slice(1).map(line => {
-          const [date, plan_name, passage_label, bible_ref] = line.split(',').map(s => s?.trim());
-          if (!planNameFromCsv && plan_name) planNameFromCsv = plan_name;
-          return { date, passage_label, bible_ref };
-        }).filter(r => r.date && r.passage_label && r.bible_ref);
-        if (rows.length) {
-          const name = planNameFromCsv || fallbackName;
-          plans[name] = rows;
-          currentPlan = name;
+        const parsed = parseCsvText(ev.target.result, fallbackName);
+        if (parsed.rows.length) {
+          plans[parsed.name] = parsed.rows;
+          currentPlan = parsed.name;
           localStorage.setItem('bible_plans', JSON.stringify(plans));
           localStorage.setItem('current_plan', currentPlan);
           renderPlanOptions();
           renderList();
-          alert(`已成功匯入「${name}」（共 ${rows.length} 筆）`);
+          alert(`已成功匯入「${parsed.name}」（共 ${parsed.rows.length} 筆）`);
         } else {
           alert('匯入失敗：請確認 CSV 欄位順序為 date,plan_name,passage_label,bible_ref');
         }
@@ -406,6 +442,7 @@
 
     renderPlanOptions();
     renderList();
+    loadRemoteCsvPlans();
   </script>
 </body>
 </html>
