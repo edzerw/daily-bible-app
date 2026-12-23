@@ -30,6 +30,7 @@
       font-size: 15px; padding: 8px 12px; border-radius: 8px;
       border: 1px solid var(--border); background: var(--card); color: var(--text);
     }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
     button.primary { background: var(--primary); color: var(--primary-text); border: none; font-weight: 600; cursor: pointer; }
     .container { max-width: 680px; margin: 0 auto; padding: 16px; }
     .date-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 16px; }
@@ -43,6 +44,12 @@
     .reading-content { font-size: var(--font-size); line-height: var(--line-height); padding: 16px 4px; }
     .verse { margin-bottom: 0.7em; }
     .verse sup { color: var(--muted); font-size: 0.65em; margin-right: 4px; }
+    .reader-nav {
+      display: flex; gap: 10px; margin-top: 14px;
+    }
+    .reader-nav button {
+      flex: 1; padding: 12px; font-weight: 500; cursor: pointer;
+    }
     .hidden { display: none !important; }
     .sheet {
       position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
@@ -85,10 +92,16 @@
       <button onclick="toggleSettings()">Aa</button>
     </header>
     <div class="container">
+      <div id="reader-date-label" style="font-size:13px; color:var(--muted); margin-bottom:4px;"></div>
       <div id="reader-body" class="reading-content"></div>
       <button id="mark-done-btn" class="primary" style="width:100%; padding:14px; margin-top:20px;" onclick="toggleDoneCurrent()">
         標記今日已完成
       </button>
+      <!-- 上一天 / 下一天導航列 -->
+      <div class="reader-nav">
+        <button id="prev-day-btn" onclick="stepReading(-1)">← 上一天進度</button>
+        <button id="next-day-btn" onclick="stepReading(1)">下一天進度 →</button>
+      </div>
     </div>
   </div>
 
@@ -152,6 +165,7 @@
     let currentPlan = localStorage.getItem('current_plan') || Object.keys(plans)[0];
     let currentDate = new Date().toISOString().slice(0, 10);
     let activeRefKey = '';
+    let activePlanIndex = -1;
 
     // 註冊 Service Worker
     if ('serviceWorker' in navigator) {
@@ -224,7 +238,10 @@
     function renderList() {
       const listEl = document.getElementById('reading-list');
       const planRows = plans[currentPlan] || [];
-      const items = planRows.filter(i => i.date === currentDate);
+      const items = planRows
+        .map((item, idx) => ({ ...item, _idx: idx }))
+        .filter(i => i.date === currentDate);
+
       if (!items.length) {
         const firstDate = planRows[0]?.date;
         listEl.innerHTML = `
@@ -241,7 +258,7 @@
         const isDone = !!doneMap[key];
         const safeLabel = item.passage_label.replace(/'/g, "\\'");
         return `
-          <div class="card" onclick="openReader('${safeLabel}', '${item.bible_ref}', '${key}')">
+          <div class="card" onclick="openReader('${safeLabel}', '${item.bible_ref}', '${key}', ${item._idx})">
             <div class="card-title">${item.passage_label}</div>
             <div class="card-meta">
               <span>${item.bible_ref}</span>
@@ -255,12 +272,23 @@
       return String(text).replace(/\s+/g, '');
     }
 
-    function openReader(title, ref, key) {
+    function openReader(title, ref, key, planIdx) {
       activeRefKey = key;
+      activePlanIndex = typeof planIdx === 'number' ? planIdx : -1;
+      const planRows = plans[currentPlan] || [];
+      const rowDate = (activePlanIndex >= 0 && planRows[activePlanIndex]) ? planRows[activePlanIndex].date : currentDate;
+
       document.getElementById('home-view').classList.add('hidden');
       document.getElementById('reader-view').classList.remove('hidden');
       document.getElementById('reader-title').textContent = title;
+      document.getElementById('reader-date-label').textContent = rowDate;
       document.getElementById('mark-done-btn').textContent = doneMap[key] ? '取消已完成' : '標記今日已完成';
+
+      // 更新上一天 / 下一天按鈕狀態
+      document.getElementById('prev-day-btn').disabled = activePlanIndex <= 0;
+      document.getElementById('next-day-btn').disabled = activePlanIndex < 0 || activePlanIndex >= planRows.length - 1;
+
+      window.scrollTo(0, 0);
 
       const body = document.getElementById('reader-body');
       if (!bibleData) {
@@ -305,6 +333,18 @@
         .sort((a, b) => parseInt(a[0], 10) - parseInt(b[0], 10))
         .map(([v, text]) => `<div class="verse"><sup>${v}</sup>${cleanChineseSpaces(text)}</div>`)
         .join('');
+    }
+
+    // 切換上一天 / 下一天進度
+    function stepReading(delta) {
+      const planRows = plans[currentPlan] || [];
+      const targetIdx = activePlanIndex + delta;
+      if (targetIdx < 0 || targetIdx >= planRows.length) return;
+      const item = planRows[targetIdx];
+      currentDate = item.date;
+      datePicker.value = item.date;
+      const key = `${currentPlan}_${item.date}_${item.bible_ref}`;
+      openReader(item.passage_label, item.bible_ref, key, targetIdx);
     }
 
     function showHome() {
