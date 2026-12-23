@@ -112,7 +112,118 @@
   </div>
 
   <script>
-    // 常見書卷縮寫與陣列索引對照表（用於相容不同來源的 JSON）
-    const BOOK_ORDER = [
-      'GEN','EXO','LEV','NUM','DEU','JOS','JDG','RUT','1SA','2SA','1KI','2KI','1CH','2CH','EZR','NEH','EST','JOB','PSA','PRO','ECC','SNG','ISA','JER','LAM','EZK','DAN','HOS','JOL','AMO','OBA','JON','MIC','NAM','HAB','ZEP','HAG','ZEC','MAL',
-      'MAT','MRK','LUK','JHN','ACT','ROM','1CO','2CO','GAL','EPH','PHP
+    // 66 卷聖經順序與 CSV 三碼 (USFM) 對照常見的 JSON 兩碼縮寫 (gn, ps, mt...)
+    const USFM_TO_ABBREV = {
+      GEN: ['gn', 'gen'], EXO: ['ex', 'exo'], LEV: ['lv', 'lev'], NUM: ['nm', 'num'], DEU: ['dt', 'deu'],
+      JOS: ['js', 'jos'], JDG: ['jud', 'jdg'], RUT: ['rt', 'rut'], '1SA': ['1sm', '1sa'], '2SA': ['2sm', '2sa'],
+      '1KI': ['1kgs', '1ki'], '2KI': ['2kgs', '2ki'], '1CH': ['1ch'], '2CH': ['2ch'], EZR: ['ezr'],
+      NEH: ['ne', 'neh'], EST: ['et', 'est'], JOB: ['job'], PSA: ['ps', 'psa'], PRO: ['prv', 'pro'],
+      ECC: ['ec', 'ecc'], SNG: ['so', 'sng'], ISA: ['is', 'isa'], JER: ['jr', 'jer'], LAM: ['lm', 'lam'],
+      EZK: ['ez', 'ezk'], DAN: ['dn', 'dan'], HOS: ['ho', 'hos'], JOL: ['jl', 'jol'], AMO: ['am', 'amo'],
+      OBA: ['ob', 'oba'], JON: ['jn', 'jon'], MIC: ['mi', 'mic'], NAM: ['na', 'nam'], HAB: ['hk', 'hab'],
+      ZEP: ['zp', 'zep'], HAG: ['hg', 'hag'], ZEC: ['zc', 'zec'], MAL: ['ml', 'mal'],
+      MAT: ['mt', 'mat'], MRK: ['mk', 'mrk'], LUK: ['lk', 'luk'], JHN: ['jo', 'jhn'], ACT: ['act'],
+      ROM: ['rm', 'rom'], '1CO': ['1co'], '2CO': ['2co'], GAL: ['gl', 'gal'], EPH: ['eph'],
+      PHP: ['ph', 'php'], COL: ['cl', 'col'], '1TH': ['1ts', '1th'], '2TH': ['2ts', '2th'], '1TI': ['1tm', '1ti'],
+      '2TI': ['2tm', '2ti'], TIT: ['tt', 'tit'], PHM: ['phm'], HEB: ['hb', 'heb'], JAS: ['jm', 'jas'],
+      '1PE': ['1pe'], '2PE': ['2pe'], '1JN': ['1jo', '1jn'], '2JN': ['2jo', '2jn'], '3JN': ['3jo', '3jn'],
+      JUD: ['jd', 'jud'], REV: ['re', 'rev']
+    };
+    const BOOK_ORDER = Object.keys(USFM_TO_ABBREV);
+
+    let bibleData = null;
+    let plans = JSON.parse(localStorage.getItem('bible_plans')) || {
+      '範例進度': [
+        { date: new Date().toISOString().slice(0, 10), passage_label: '詩篇 82:1-8', bible_ref: 'PSA.82.1-8' },
+        { date: new Date().toISOString().slice(0, 10), passage_label: '創世記 1:1-5', bible_ref: 'GEN.1.1-5' }
+      ]
+    };
+    let doneMap = JSON.parse(localStorage.getItem('bible_done')) || {};
+    let currentPlan = localStorage.getItem('current_plan') || Object.keys(plans)[0];
+    let currentDate = new Date().toISOString().slice(0, 10);
+    let activeRefKey = '';
+
+    // 註冊 Service Worker 以支援全離線
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    // 載入離線聖經 JSON
+    fetch('./bible-cunp.json')
+      .then(r => {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then(data => { bibleData = data; })
+      .catch(err => console.warn('載入 bible-cunp.json 失敗，請確認檔案位置與大小寫。', err));
+
+    // 初始化外觀設定
+    if (localStorage.getItem('theme') === 'dark') {
+      document.body.classList.add('dark');
+      document.getElementById('theme-btn').textContent = '切換亮色';
+    }
+    const savedFs = localStorage.getItem('font_size') || 18;
+    const savedLh = localStorage.getItem('line_height') || 1.8;
+    updateFontSize(savedFs);
+    document.getElementById('fs-slider').value = savedFs;
+    updateLineHeight(savedLh);
+
+    // 渲染進度表選單與日期
+    const planSelect = document.getElementById('plan-select');
+    const datePicker = document.getElementById('date-picker');
+    function renderPlanOptions() {
+      if (!plans[currentPlan]) currentPlan = Object.keys(plans)[0];
+      planSelect.innerHTML = Object.keys(plans)
+        .map(k => `<option value="${k}" ${k === currentPlan ? 'selected' : ''}>${k}</option>`)
+        .join('');
+    }
+    planSelect.onchange = (e) => {
+      currentPlan = e.target.value;
+      localStorage.setItem('current_plan', currentPlan);
+      renderList();
+    };
+    datePicker.value = currentDate;
+    datePicker.onchange = (e) => { currentDate = e.target.value; renderList(); };
+
+    function shiftDate(days) {
+      const d = new Date(currentDate);
+      d.setDate(d.getDate() + days);
+      currentDate = d.toISOString().slice(0, 10);
+      datePicker.value = currentDate;
+      renderList();
+    }
+    function goToday() {
+      currentDate = new Date().toISOString().slice(0, 10);
+      datePicker.value = currentDate;
+      renderList();
+    }
+    function jumpToDate(targetDate) {
+      currentDate = targetDate;
+      datePicker.value = targetDate;
+      renderList();
+    }
+
+    function renderList() {
+      const listEl = document.getElementById('reading-list');
+      const planRows = plans[currentPlan] || [];
+      const items = planRows.filter(i => i.date === currentDate);
+      if (!items.length) {
+        const firstDate = planRows[0]?.date;
+        listEl.innerHTML = `
+          <div class="card" style="cursor:default;">
+            <div class="card-meta" style="margin-top:0;">
+              <span>這一天（${currentDate}）沒有排定進度</span>
+            </div>
+            ${firstDate ? `<button class="primary" style="margin-top:14px; width:100%;" onclick="jumpToDate('${firstDate}')">跳到進度開始日（${firstDate}）</button>` : ''}
+          </div>`;
+        return;
+      }
+      listEl.innerHTML = items.map(item => {
+        const key = `${currentPlan}_${item.date}_${item.bible_ref}`;
+        const isDone = !!doneMap[key];
+        const safeLabel = item.passage_label.replace(/'/g, "\\'");
+        return `
+          <div class="card" onclick="openReader('${safeLabel}', '${item.bible_ref}', '${key}')">
+            <div class="card-title">${item.passage_label}</div>
+            <div class="card-meta">
+              <span>${item.
