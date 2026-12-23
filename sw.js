@@ -3,8 +3,7 @@ const ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './bible-cunp.json',
-  './2027Q1_daily.csv'
+  './bible-cunp.json'
 ];
 
 self.addEventListener('install', (e) => {
