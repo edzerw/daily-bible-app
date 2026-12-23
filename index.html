@@ -39,6 +39,7 @@
     }
     .card-title { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
     .card-meta { font-size: 14px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+    .status-bar { font-size: 13px; color: var(--muted); text-align: center; margin-top: 16px; padding: 8px; }
     .reading-content { font-size: var(--font-size); line-height: var(--line-height); padding: 16px 4px; }
     .verse { margin-bottom: 0.7em; }
     .verse sup { color: var(--muted); font-size: 0.65em; margin-right: 4px; }
@@ -72,6 +73,7 @@
         <button onclick="goToday()">今天</button>
       </div>
       <div id="reading-list"></div>
+      <div id="bible-status" class="status-bar">正在載入聖經資料庫...</div>
     </div>
   </div>
 
@@ -112,7 +114,6 @@
   </div>
 
   <script>
-    // 66 卷聖經順序與 CSV 三碼 (USFM) 對照常見的 JSON 兩碼縮寫 (gn, ps, mt...)
     const USFM_TO_ABBREV = {
       GEN: ['gn', 'gen'], EXO: ['ex', 'exo'], LEV: ['lv', 'lev'], NUM: ['nm', 'num'], DEU: ['dt', 'deu'],
       JOS: ['js', 'jos'], JDG: ['jud', 'jdg'], RUT: ['rt', 'rut'], '1SA': ['1sm', '1sa'], '2SA': ['2sm', '2sa'],
@@ -132,30 +133,48 @@
     const BOOK_ORDER = Object.keys(USFM_TO_ABBREV);
 
     let bibleData = null;
-    let plans = JSON.parse(localStorage.getItem('bible_plans')) || {
-      '範例進度': [
-        { date: new Date().toISOString().slice(0, 10), passage_label: '詩篇 82:1-8', bible_ref: 'PSA.82.1-8' },
-        { date: new Date().toISOString().slice(0, 10), passage_label: '創世記 1:1-5', bible_ref: 'GEN.1.1-5' }
-      ]
-    };
-    let doneMap = JSON.parse(localStorage.getItem('bible_done')) || {};
+    let plans = {};
+    try {
+      plans = JSON.parse(localStorage.getItem('bible_plans')) || {};
+    } catch (e) { plans = {}; }
+    if (!Object.keys(plans).length) {
+      plans = {
+        '範例進度': [
+          { date: new Date().toISOString().slice(0, 10), passage_label: '詩篇 82:1-8', bible_ref: 'PSA.82.1-8' },
+          { date: new Date().toISOString().slice(0, 10), passage_label: '創世記 1:1-5', bible_ref: 'GEN.1.1-5' }
+        ]
+      };
+    }
+
+    let doneMap = {};
+    try { doneMap = JSON.parse(localStorage.getItem('bible_done')) || {}; } catch (e) { doneMap = {}; }
+
     let currentPlan = localStorage.getItem('current_plan') || Object.keys(plans)[0];
     let currentDate = new Date().toISOString().slice(0, 10);
     let activeRefKey = '';
 
-    // 註冊 Service Worker 以支援全離線
+    // 註冊 Service Worker
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
 
-    // 載入離線聖經 JSON
+    // 載入離線聖經 JSON 並更新狀態提示
+    const statusEl = document.getElementById('bible-status');
     fetch('./bible-cunp.json')
       .then(r => {
-        if (!r.ok) throw new Error('HTTP ' + r.status);
+        if (!r.ok) throw new Error('HTTP ' + r.status + '（找不到檔案或檔名不符）');
         return r.json();
       })
-      .then(data => { bibleData = data; })
-      .catch(err => console.warn('載入 bible-cunp.json 失敗，請確認檔案位置與大小寫。', err));
+      .then(data => {
+        bibleData = data;
+        const booksObj = bibleData.books || bibleData;
+        const count = Object.keys(booksObj).length;
+        statusEl.textContent = `聖經資料庫已就緒（共 ${count} 卷）`;
+      })
+      .catch(err => {
+        statusEl.textContent = `聖經資料庫載入失敗：${err.message}`;
+        statusEl.style.color = '#dc2626';
+      });
 
     // 初始化外觀設定
     if (localStorage.getItem('theme') === 'dark') {
@@ -168,7 +187,6 @@
     document.getElementById('fs-slider').value = savedFs;
     updateLineHeight(savedLh);
 
-    // 渲染進度表選單與日期
     const planSelect = document.getElementById('plan-select');
     const datePicker = document.getElementById('date-picker');
     function renderPlanOptions() {
@@ -226,4 +244,128 @@
           <div class="card" onclick="openReader('${safeLabel}', '${item.bible_ref}', '${key}')">
             <div class="card-title">${item.passage_label}</div>
             <div class="card-meta">
-              <span>${item.
+              <span>${item.bible_ref}</span>
+              <span>${isDone ? '已完成 ✓' : '點擊閱讀 →'}</span>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function cleanChineseSpaces(text) {
+      return String(text).replace(/\s+/g, '');
+    }
+
+    function openReader(title, ref, key) {
+      activeRefKey = key;
+      document.getElementById('home-view').classList.add('hidden');
+      document.getElementById('reader-view').classList.remove('hidden');
+      document.getElementById('reader-title').textContent = title;
+      document.getElementById('mark-done-btn').textContent = doneMap[key] ? '取消已完成' : '標記今日已完成';
+
+      const body = document.getElementById('reader-body');
+      if (!bibleData) {
+        body.innerHTML = `<p style="color:#dc2626;">尚未載入 bible-cunp.json，請回首頁查看底部狀態提示。</p>`;
+        return;
+      }
+
+      const parts = ref.trim().split('.');
+      const bookCode = (parts[0] || '').toUpperCase();
+      const chapStr = String(parseInt(parts[1], 10));
+      let start = 1, end = 999;
+      if (parts[2]) {
+        const [s, e] = parts[2].split('-').map(n => parseInt(n, 10));
+        start = s || 1;
+        end = e || s || 999;
+      }
+
+      const booksObj = bibleData.books || bibleData;
+      const bookKeys = Object.keys(booksObj);
+      const candidates = [bookCode.toLowerCase(), ...(USFM_TO_ABBREV[bookCode] || [])];
+
+      let matchedKey = bookKeys.find(k => candidates.includes(k.toLowerCase()));
+      if (!matchedKey && bookKeys.length === 66) {
+        const idx = BOOK_ORDER.indexOf(bookCode);
+        if (idx !== -1) matchedKey = bookKeys[idx];
+      }
+
+      const bookData = matchedKey ? booksObj[matchedKey] : null;
+      const chaptersObj = bookData ? (bookData.chapters || bookData) : null;
+      const versesObj = chaptersObj ? chaptersObj[chapStr] : null;
+
+      if (!versesObj) {
+        body.innerHTML = `<p>找不到對應經文：${ref}</p><p style="color:var(--muted);font-size:14px;margin-top:8px;">除錯資訊：bookCode=${bookCode}, matchedKey=${matchedKey || '無'}, chap=${chapStr}, 總卷數=${bookKeys.length}</p>`;
+        return;
+      }
+
+      body.innerHTML = Object.entries(versesObj)
+        .filter(([v]) => {
+          const vn = parseInt(v, 10);
+          return vn >= start && vn <= end;
+        })
+        .sort((a, b) => parseInt(a[0], 10) - parseInt(b[0], 10))
+        .map(([v, text]) => `<div class="verse"><sup>${v}</sup>${cleanChineseSpaces(text)}</div>`)
+        .join('');
+    }
+
+    function showHome() {
+      document.getElementById('reader-view').classList.add('hidden');
+      document.getElementById('home-view').classList.remove('hidden');
+      renderList();
+    }
+
+    function toggleDoneCurrent() {
+      doneMap[activeRefKey] = !doneMap[activeRefKey];
+      localStorage.setItem('bible_done', JSON.stringify(doneMap));
+      document.getElementById('mark-done-btn').textContent = doneMap[activeRefKey] ? '取消已完成' : '標記今日已完成';
+    }
+
+    document.getElementById('csv-input').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const lines = ev.target.result.trim().split(/\r?\n/);
+        const fallbackName = file.name.replace(/\.csv$/i, '');
+        let planNameFromCsv = '';
+        const rows = lines.slice(1).map(line => {
+          const [date, plan_name, passage_label, bible_ref] = line.split(',').map(s => s?.trim());
+          if (!planNameFromCsv && plan_name) planNameFromCsv = plan_name;
+          return { date, passage_label, bible_ref };
+        }).filter(r => r.date && r.passage_label && r.bible_ref);
+        if (rows.length) {
+          const name = planNameFromCsv || fallbackName;
+          plans[name] = rows;
+          currentPlan = name;
+          localStorage.setItem('bible_plans', JSON.stringify(plans));
+          localStorage.setItem('current_plan', currentPlan);
+          renderPlanOptions();
+          renderList();
+          alert(`已成功匯入「${name}」（共 ${rows.length} 筆）`);
+        } else {
+          alert('匯入失敗：請確認 CSV 欄位順序為 date,plan_name,passage_label,bible_ref');
+        }
+      };
+      reader.readAsText(file, 'UTF-8');
+    });
+
+    function toggleSettings() { document.getElementById('settings-sheet').classList.toggle('hidden'); }
+    function toggleTheme() {
+      const isDark = document.body.classList.toggle('dark');
+      localStorage.setItem('theme', isDark ? 'dark' : 'light');
+      document.getElementById('theme-btn').textContent = isDark ? '切換亮色' : '切換暗色';
+    }
+    function updateFontSize(val) {
+      document.documentElement.style.setProperty('--font-size', val + 'px');
+      document.getElementById('fs-val').textContent = val;
+      localStorage.setItem('font_size', val);
+    }
+    function updateLineHeight(val) {
+      document.documentElement.style.setProperty('--line-height', val);
+      localStorage.setItem('line_height', val);
+    }
+
+    renderPlanOptions();
+    renderList();
+  </script>
+</body>
+</html>
