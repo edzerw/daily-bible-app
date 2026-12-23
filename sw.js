@@ -1,4 +1,4 @@
-const CACHE_NAME = 'daily-bible-offline-v2';
+const CACHE_NAME = 'daily-bible-offline-v3';
 const ASSETS = [
   './',
   './index.html',
