@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>每日讀經進度</title>
+  <link rel="manifest" href="./manifest.json" />
+  <style>
+    :root {
+      --bg: #f8fafc; --card: #ffffff; --text: #1e293b; --muted: #64748b;
+      --border: #e2e8f0; --primary: #2563eb; --primary-text: #ffffff;
+      --font-size: 18px; --line-height: 1.8;
+    }
+    body.dark {
+      --bg: #0f172a; --card: #1e293b; --text: #f1f5f9; --muted: #94a3b8;
+      --border: #334155; --primary: #3b82f6; --primary-text: #ffffff;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", sans-serif;
+      background: var(--bg); color: var(--text);
+      min-height: 100vh; padding-bottom: 40px; transition: background 0.2s, color 0.2s;
+    }
+    header {
+      position: sticky; top: 0; z-index: 10;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 16px; background: var(--card); border-bottom: 1px solid var(--border);
+    }
+    select, button, input[type="date"] {
+      font-size: 15px; padding: 8px 12px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--card); color: var(--text);
+    }
+    button.primary { background: var(--primary); color: var(--primary-text); border: none; font-weight: 600; }
+    .container { max-width: 680px; margin: 0 auto; padding: 16px; }
+    .date-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 16px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 20px; margin-bottom: 12px; cursor: pointer;
+    }
+    .card-title { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+    .card-meta { font-size: 14px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+    .reading-content { font-size: var(--font-size); line-height: var(--line-height); padding: 16px 4px; }
+    .verse { margin-bottom: 0.7em; }
+    .verse sup { color: var(--muted); font-size: 0.65em; margin-right: 4px; }
+    .hidden { display: none !important; }
+    .sheet {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+      background: var(--card); border-top: 1px solid var(--border);
+      padding: 20px; border-radius: 16px 16px 0 0; box-shadow: 0 -4px 20px rgba(0,0,0,0.15);
+    }
+    .setting-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+  </style>
+</head>
+<body>
+
+  <!-- 首頁：進度儀表板 -->
+  <div id="home-view">
+    <header>
+      <select id="plan-select"></select>
+      <div style="display:flex; gap:6px;">
+        <button onclick="document.getElementById('csv-input').click()">匯入</button>
+        <button onclick="toggleSettings()">Aa</button>
+      </div>
+      <input type="file" id="csv-input" accept=".csv" class="hidden" />
+    </header>
+
+    <div class="container">
+      <div class="date-bar">
+        <button onclick="shiftDate(-1)">&lt;</button>
+        <input type="date" id="date-picker" />
+        <button onclick="shiftDate(1)">&gt;</button>
+        <button onclick="goToday()">今天</button>
+      </div>
+      <div id="reading-list"></div>
+    </div>
+  </div>
+
+  <!-- 閱讀頁：新標點和合本 -->
+  <div id="reader-view" class="hidden">
+    <header>
+      <button onclick="showHome()">← 返回</button>
+      <strong id="reader-title"></strong>
+      <button onclick="toggleSettings()">Aa</button>
+    </header>
+    <div class="container">
+      <div id="reader-body" class="reading-content"></div>
+      <button id="mark-done-btn" class="primary" style="width:100%; padding:14px; margin-top:20px;" onclick="toggleDoneCurrent()">
+        標記今日已完成
+      </button>
+    </div>
+  </div>
+
+  <!-- 外觀設定抽屜 -->
+  <div id="settings-sheet" class="sheet hidden">
+    <div class="setting-row">
+      <span>主題模式</span>
+      <button onclick="toggleTheme()" id="theme-btn">切換暗色</button>
+    </div>
+    <div class="setting-row">
+      <span>字體大小 (<span id="fs-val">18</span>px)</span>
+      <input type="range" id="fs-slider" min="15" max="28" value="18" oninput="updateFontSize(this.value)" />
+    </div>
+    <div class="setting-row">
+      <span>行距</span>
+      <div>
+        <button onclick="updateLineHeight(1.5)">緊湊</button>
+        <button onclick="updateLineHeight(1.8)">標準</button>
+        <button onclick="updateLineHeight(2.1)">寬鬆</button>
+      </div>
+    </div>
+    <button style="width:100%; margin-top:6px;" onclick="toggleSettings()">關閉</button>
+  </div>
+
+  <script>
+    let bibleData = null;
+    let plans = JSON.parse(localStorage.getItem('bible_plans')) || {
+      '範例進度': [
+        { date: new Date().toISOString().slice(0, 10), passage_label: '詩篇 23', bible_ref: 'PSA.23' },
+        { date: new Date().toISOString().slice(0, 10), passage_label: '馬太福音 1:1-3', bible_ref: 'MAT.1.1-3' }
+      ]
+    };
+    let doneMap = JSON.parse(localStorage.getItem('bible_done')) || {};
+    let currentPlan = localStorage.getItem('current_plan') || Object.keys(plans)[0];
+    let currentDate = new Date().toISOString().slice(0, 10);
+    let activeRefKey = '';
+
+    // 註冊 Service Worker 以支援全離線
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    // 載入離線聖經 JSON
+    fetch('./bible-cunp.json')
+      .then(r => r.json())
+      .then(data => { bibleData = data; })
+      .catch(() => console.warn('尚未放入 bible-cunp.json，請確認檔案位置。'));
+
+    // 初始化外觀設定
+    if (localStorage.getItem('theme') === 'dark') {
+      document.body.classList.add('dark');
+      document.getElementById('theme-btn').textContent = '切換亮色';
+    }
+    const savedFs = localStorage.getItem('font_size') || 18;
+    const savedLh = localStorage.getItem('line_height') || 1.8;
+    updateFontSize(savedFs);
+    document.getElementById('fs-slider').value = savedFs;
+    updateLineHeight(savedLh);
+
+    // 渲染進度表選單與日期
+    const planSelect = document.getElementById('plan-select');
+    const datePicker = document.getElementById('date-picker');
+    function renderPlanOptions() {
+      planSelect.innerHTML = Object.keys(plans).map(k => `<option value="${k}" ${k === currentPlan ? 'selected' : ''}>${k}</option>`).join('');
+    }
+    planSelect.onchange = (e) => {
+      currentPlan = e.target.value;
+      localStorage.setItem('current_plan', currentPlan);
+      renderList();
+    };
+    datePicker.value = currentDate;
+    datePicker.onchange = (e) => { currentDate = e.target.value; renderList(); };
+
+    function shiftDate(days) {
+      const d = new Date(currentDate);
+      d.setDate(d.getDate() + days);
+      currentDate = d.toISOString().slice(0, 10);
+      datePicker.value = currentDate;
+      renderList();
+    }
+    function goToday() {
+      currentDate = new Date().toISOString().slice(0, 10);
+      datePicker.value = currentDate;
+      renderList();
+    }
+
+    function renderList() {
+      const listEl = document.getElementById('reading-list');
+      const items = (plans[currentPlan] || []).filter(i => i.date === currentDate);
+      if (!items.length) {
+        listEl.innerHTML = `<div class="card"><div class="card-meta">這一天沒有排定進度</div></div>`;
+        return;
+      }
+      listEl.innerHTML = items.map(item => {
+        const key = `${currentPlan}_${item.date}_${item.bible_ref}`;
+        const isDone = !!doneMap[key];
+        return `
+          <div class="card" onclick="openReader('${item.passage_label}', '${item.bible_ref}', '${key}')">
+            <div class="card-title">${item.passage_label}</div>
+            <div class="card-meta">
+              <span>${item.bible_ref}</span>
+              <span>${isDone ? '已完成 ✓' : '點擊閱讀 →'}</span>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function openReader(title, ref, key) {
+      activeRefKey = key;
+      document.getElementById('home-view').classList.add('hidden');
+      document.getElementById('reader-view').classList.remove('hidden');
+      document.getElementById('reader-title').textContent = title;
+      document.getElementById('mark-done-btn').textContent = doneMap[key] ? '取消已完成' : '標記今日已完成';
+
+      const body = document.getElementById('reader-body');
+      if (!bibleData) {
+        body.innerHTML = `<p style="color:var(--muted)">請先將完整的 bible-cunp.json 放進專案資料夾以離線顯示經文。</p>`;
+        return;
+      }
+      // 解析如 PSA.23 或 MAT.1.1-17
+      const parts = ref.split('.');
+      const book = parts[0], chap = parts[1];
+      const versesObj = bibleData[book]?.[chap];
+      if (!versesObj) {
+        body.innerHTML = `<p>找不到對應經文：${ref}</p>`;
+        return;
+      }
+      let start = 1, end = 999;
+      if (parts[2]) {
+        const [s, e] = parts[2].split('-').map(Number);
+        start = s || 1;
+        end = e || s || 999;
+      }
+      body.innerHTML = Object.entries(versesObj)
+        .filter(([v]) => Number(v) >= start && Number(v) <= end)
+        .map(([v, text]) => `<div class="verse"><sup>${v}</sup>${text}</div>`)
+        .join('');
+    }
+
+    function showHome() {
+      document.getElementById('reader-view').classList.add('hidden');
+      document.getElementById('home-view').classList.remove('hidden');
+      renderList();
+    }
+
+    function toggleDoneCurrent() {
+      doneMap[activeRefKey] = !doneMap[activeRefKey];
+      localStorage.setItem('bible_done', JSON.stringify(doneMap));
+      document.getElementById('mark-done-btn').textContent = doneMap[activeRefKey] ? '取消已完成' : '標記今日已完成';
+    }
+
+    // 匯入本機 CSV 檔案
+    document.getElementById('csv-input').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const lines = ev.target.result.trim().split(/\r?\n/);
+        const name = file.name.replace(/\.csv$/i, '');
+        const rows = lines.slice(1).map(line => {
+          const [date, plan_name, passage_label, bible_ref] = line.split(',').map(s => s?.trim());
+          return { date, passage_label, bible_ref };
+        }).filter(r => r.date && r.passage_label);
+        if (rows.length) {
+          plans[name] = rows;
+          currentPlan = name;
+          localStorage.setItem('bible_plans', JSON.stringify(plans));
+          localStorage.setItem('current_plan', currentPlan);
+          renderPlanOptions();
+          renderList();
+          alert(`已成功匯入「${name}」（共 ${rows.length} 筆）`);
+        }
+      };
+      reader.readAsText(file, 'UTF-8');
+    });
+
+    // 外觀設定
+    function toggleSettings() { document.getElementById('settings-sheet').classList.toggle('hidden'); }
+    function toggleTheme() {
+      const isDark = document.body.classList.toggle('dark');
+      localStorage.setItem('theme', isDark ? 'dark' : 'light');
+      document.getElementById('theme-btn').textContent = isDark ? '切換亮色' : '切換暗色';
+    }
+    function updateFontSize(val) {
+      document.documentElement.style.setProperty('--font-size', val + 'px');
+      document.getElementById('fs-val').textContent = val;
+      localStorage.setItem('font_size', val);
+    }
+    function updateLineHeight(val) {
+      document.documentElement.style.setProperty('--line-height', val);
+      localStorage.setItem('line_height', val);
+    }
+
+    renderPlanOptions();
+    renderList();
+  </script>
+</body>
+</html>
