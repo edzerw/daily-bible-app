@@ -10,7 +10,13 @@
       --bg: #f8fafc; --card: #ffffff; --text: #1e293b; --muted: #64748b;
       --border: #e2e8f0; --primary: #2563eb; --primary-text: #ffffff;
       --plan-accent: #2563eb; --plan-soft: #eff6ff;
-      --font-size: 18px; --line-height: 1.8;
+      /* 預設：中 */
+      --base-size: 16px;
+      --reading-size: 1.15rem;
+      --line-height: 1.8;
+    }
+    html {
+      font-size: var(--base-size);
     }
     body.dark {
       --bg: #0f172a; --card: #1e293b; --text: #f1f5f9; --muted: #94a3b8;
@@ -21,24 +27,27 @@
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", sans-serif;
       background: var(--bg); color: var(--text);
-      min-height: 100vh; padding-bottom: 40px; transition: background 0.2s, color 0.2s;
+      font-size: 1rem;
+      min-height: 100vh; padding-bottom: 2.5rem; transition: background 0.2s, color 0.2s;
     }
     header {
       position: sticky; top: 0; z-index: 10;
       background: var(--card); border-bottom: 1px solid var(--border);
-      padding: 12px 16px;
+      padding: 0.75rem 1rem;
     }
     .app-title {
-      font-size: 18px; font-weight: 700; color: var(--plan-accent);
-      margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between;
+      font-size: 1.15rem; font-weight: 700; color: var(--plan-accent);
+      margin-bottom: 0.6rem; display: flex; align-items: center; justify-content: space-between;
+      gap: 0.5rem;
     }
     .header-controls {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
     }
     select, button, input[type="date"] {
-      font-size: 15px; padding: 8px 12px; border-radius: 8px;
+      font-size: 0.95rem; padding: 0.5rem 0.75rem; border-radius: 0.5rem;
       border: 1px solid var(--border); background: var(--card); color: var(--text);
     }
+    button { cursor: pointer; }
     #plan-select {
       flex: 1; font-weight: 600;
       border-color: var(--plan-accent);
@@ -48,38 +57,70 @@
     button:disabled { opacity: 0.4; cursor: not-allowed; }
     button.primary {
       background: var(--plan-accent); color: var(--primary-text);
-      border: none; font-weight: 600; cursor: pointer;
+      border: none; font-weight: 600;
     }
-    .container { max-width: 680px; margin: 0 auto; padding: 16px; }
-    .date-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 16px; }
+    .seg-group {
+      display: flex; gap: 0.35rem; flex-wrap: wrap;
+    }
+    .seg-btn {
+      padding: 0.4rem 0.7rem;
+      font-size: 0.9rem;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      border-radius: 0.45rem;
+    }
+    .seg-btn.active {
+      background: var(--plan-accent);
+      color: var(--primary-text);
+      border-color: var(--plan-accent);
+      font-weight: 600;
+    }
+    .container { max-width: 44rem; margin: 0 auto; padding: 1rem; }
+    .date-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 0.4rem; margin-bottom: 1rem; flex-wrap: wrap;
+    }
+    .date-bar input[type="date"] { flex: 1; min-width: 8.5rem; }
     .card {
       background: var(--card); border: 1px solid var(--border);
       border-left: 5px solid var(--plan-accent);
-      border-radius: 14px; padding: 20px; margin-bottom: 12px; cursor: pointer;
+      border-radius: 0.85rem; padding: 1.25rem; margin-bottom: 0.75rem; cursor: pointer;
     }
     .plan-badge {
-      display: inline-block; font-size: 12px; font-weight: 600;
-      padding: 3px 8px; border-radius: 999px; margin-bottom: 8px;
+      display: inline-block; font-size: 0.78rem; font-weight: 600;
+      padding: 0.2rem 0.55rem; border-radius: 999px; margin-bottom: 0.5rem;
       background: var(--plan-soft); color: var(--plan-accent);
     }
-    .card-title { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
-    .card-meta { font-size: 14px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
-    .status-bar { font-size: 13px; color: var(--muted); text-align: center; margin-top: 16px; padding: 8px; }
-    .reading-content { font-size: var(--font-size); line-height: var(--line-height); padding: 16px 4px; }
-    .verse { margin-bottom: 0.7em; }
-    .verse sup { color: var(--muted); font-size: 0.65em; margin-right: 4px; }
-    .reader-header-row {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    .card-title { font-size: 1.25rem; font-weight: 700; margin-bottom: 0.35rem; }
+    .card-meta {
+      font-size: 0.9rem; color: var(--muted);
+      display: flex; justify-content: space-between; align-items: center; margin-top: 0.75rem;
     }
-    .reader-nav { display: flex; gap: 10px; margin-top: 14px; }
-    .reader-nav button { flex: 1; padding: 12px; font-weight: 500; cursor: pointer; }
+    .status-bar { font-size: 0.82rem; color: var(--muted); text-align: center; margin-top: 1rem; padding: 0.5rem; }
+    .reading-content { font-size: var(--reading-size); line-height: var(--line-height); padding: 1rem 0.25rem; }
+    .verse { margin-bottom: 0.7em; }
+    .verse sup { color: var(--muted); font-size: 0.65em; margin-right: 0.25em; }
+    .reader-header-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+    }
+    .reader-header-row strong {
+      font-size: 1.05rem; text-align: center; flex: 1;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .reader-nav { display: flex; gap: 0.6rem; margin-top: 0.9rem; }
+    .reader-nav button { flex: 1; padding: 0.75rem; font-weight: 500; }
     .hidden { display: none !important; }
     .sheet {
       position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
       background: var(--card); border-top: 1px solid var(--border);
-      padding: 20px; border-radius: 16px 16px 0 0; box-shadow: 0 -4px 20px rgba(0,0,0,0.15);
+      padding: 1.25rem; border-radius: 1rem 1rem 0 0; box-shadow: 0 -4px 20px rgba(0,0,0,0.15);
     }
-    .setting-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .setting-row {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 0.75rem; margin-bottom: 1rem; flex-wrap: wrap;
+    }
+    .setting-label { font-size: 0.95rem; font-weight: 500; }
   </style>
 </head>
 <body>
@@ -118,9 +159,9 @@
       </div>
     </header>
     <div class="container">
-      <div id="reader-date-label" style="font-size:13px; color:var(--muted); margin-bottom:4px;"></div>
+      <div id="reader-date-label" style="font-size:0.85rem; color:var(--muted); margin-bottom:0.35rem;"></div>
       <div id="reader-body" class="reading-content"></div>
-      <button id="mark-done-btn" class="primary" style="width:100%; padding:14px; margin-top:20px;" onclick="toggleDoneCurrent()">
+      <button id="mark-done-btn" class="primary" style="width:100%; padding:0.85rem; margin-top:1.25rem;" onclick="toggleDoneCurrent()">
         標記今日已完成
       </button>
       <div class="reader-nav">
@@ -133,31 +174,43 @@
   <!-- 外觀設定抽屜 -->
   <div id="settings-sheet" class="sheet hidden">
     <div class="setting-row">
-      <span>主題模式</span>
+      <span class="setting-label">主題模式</span>
       <button onclick="toggleTheme()" id="theme-btn">切換暗色</button>
     </div>
     <div class="setting-row">
-      <span>字體大小 (<span id="fs-val">18</span>px)</span>
-      <input type="range" id="fs-slider" min="15" max="28" value="18" oninput="updateFontSize(this.value)" />
-    </div>
-    <div class="setting-row">
-      <span>行距</span>
-      <div>
-        <button onclick="updateLineHeight(1.5)">緊湊</button>
-        <button onclick="updateLineHeight(1.8)">標準</button>
-        <button onclick="updateLineHeight(2.1)">寬鬆</button>
+      <span class="setting-label">字體大小</span>
+      <div class="seg-group" id="fs-group">
+        <button class="seg-btn" data-size="sm" onclick="setFontScale('sm')">小</button>
+        <button class="seg-btn" data-size="md" onclick="setFontScale('md')">中</button>
+        <button class="seg-btn" data-size="lg" onclick="setFontScale('lg')">大</button>
+        <button class="seg-btn" data-size="xl" onclick="setFontScale('xl')">特大</button>
       </div>
     </div>
-    <button style="width:100%; margin-top:6px;" onclick="toggleSettings()">關閉</button>
+    <div class="setting-row">
+      <span class="setting-label">行距</span>
+      <div class="seg-group" id="lh-group">
+        <button class="seg-btn" data-lh="1.5" onclick="updateLineHeight(1.5)">緊湊</button>
+        <button class="seg-btn" data-lh="1.8" onclick="updateLineHeight(1.8)">標準</button>
+        <button class="seg-btn" data-lh="2.1" onclick="updateLineHeight(2.1)">寬鬆</button>
+      </div>
+    </div>
+    <button style="width:100%; margin-top:0.35rem; padding:0.65rem;" onclick="toggleSettings()">關閉</button>
   </div>
 
   <script>
     // ===== 在這裡填入您放在雲端 GitHub 上的 CSV 檔名（支援多份） =====
     const AUTO_LOAD_CSVS = [
-      './一年速讀聖經進度表.csv',
-      './2027每日研經釋義進度.csv'
+      './2027_q1.csv'
       // ,'./2027_yearly.csv'
     ];
+
+    // 四階段字體設定（會同步反映在所有 UI 與經文內文）
+    const FONT_SCALES = {
+      sm: { base: '14px', reading: '1.12rem' }, // 小
+      md: { base: '16px', reading: '1.15rem' }, // 中
+      lg: { base: '18px', reading: '1.18rem' }, // 大
+      xl: { base: '21px', reading: '1.22rem' }  // 特大
+    };
 
     // 不同 CSV 進度表自動循環套用的顏色
     const PLAN_COLORS = [
@@ -191,7 +244,7 @@
     let plans = {};
     try {
       plans = JSON.parse(localStorage.getItem('bible_plans')) || {};
-      delete plans['範例進度']; // 移除舊版殘留的範例進度
+      delete plans['範例進度'];
     } catch (e) { plans = {}; }
 
     let doneMap = {};
@@ -284,10 +337,9 @@
       document.body.classList.add('dark');
       document.getElementById('theme-btn').textContent = '切換亮色';
     }
-    const savedFs = localStorage.getItem('font_size') || 18;
-    const savedLh = localStorage.getItem('line_height') || 1.8;
-    updateFontSize(savedFs);
-    document.getElementById('fs-slider').value = savedFs;
+    const savedScale = localStorage.getItem('font_scale') || 'md';
+    const savedLh = parseFloat(localStorage.getItem('line_height')) || 1.8;
+    setFontScale(savedScale);
     updateLineHeight(savedLh);
 
     const planSelect = document.getElementById('plan-select');
@@ -354,7 +406,7 @@
             <div class="card-meta" style="margin-top:0;">
               <span>這一天（${currentDate}）沒有排定進度</span>
             </div>
-            ${firstDate ? `<button class="primary" style="margin-top:14px; width:100%;" onclick="jumpToDate('${firstDate}')">跳到進度開始日（${firstDate}）</button>` : ''}
+            ${firstDate ? `<button class="primary" style="margin-top:0.85rem; width:100%;" onclick="jumpToDate('${firstDate}')">跳到進度開始日（${firstDate}）</button>` : ''}
           </div>`;
         return;
       }
@@ -426,7 +478,7 @@
       const versesObj = chaptersObj ? chaptersObj[chapStr] : null;
 
       if (!versesObj) {
-        body.innerHTML = `<p>找不到對應經文：${ref}</p><p style="color:var(--muted);font-size:14px;margin-top:8px;">除錯資訊：bookCode=${bookCode}, matchedKey=${matchedKey || '無'}, chap=${chapStr}, 總卷數=${bookKeys.length}</p>`;
+        body.innerHTML = `<p>找不到對應經文：${ref}</p><p style="color:var(--muted);font-size:0.85rem;margin-top:0.5rem;">除錯資訊：bookCode=${bookCode}, matchedKey=${matchedKey || '無'}, chap=${chapStr}, 總卷數=${bookKeys.length}</p>`;
         return;
       }
 
@@ -470,14 +522,24 @@
       document.getElementById('theme-btn').textContent = isDark ? '切換亮色' : '切換暗色';
       applyPlanColor();
     }
-    function updateFontSize(val) {
-      document.documentElement.style.setProperty('--font-size', val + 'px');
-      document.getElementById('fs-val').textContent = val;
-      localStorage.setItem('font_size', val);
+
+    // 四階段字體切換（同步反映到全 UI 與內文）
+    function setFontScale(level) {
+      const cfg = FONT_SCALES[level] || FONT_SCALES.md;
+      document.documentElement.style.setProperty('--base-size', cfg.base);
+      document.documentElement.style.setProperty('--reading-size', cfg.reading);
+      localStorage.setItem('font_scale', level);
+      document.querySelectorAll('#fs-group .seg-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.size === level);
+      });
     }
+
     function updateLineHeight(val) {
       document.documentElement.style.setProperty('--line-height', val);
       localStorage.setItem('line_height', val);
+      document.querySelectorAll('#lh-group .seg-btn').forEach(btn => {
+        btn.classList.toggle('active', Number(btn.dataset.lh) === Number(val));
+      });
     }
 
     renderPlanOptions();
