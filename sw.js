@@ -1,5 +1,5 @@
 // 每次修改 index.html 或新增/更新 CSV 檔案後，記得把這個版本號往上加（例如 v8 -> v9）
-const CACHE_NAME = 'dafu-daily-bible-v8';
+const CACHE_NAME = 'dafu-daily-bible-v9';
 
 // 在這裡列出所有需要離線快取的檔案（包含多個 CSV 進度表）
 const ASSETS = [
