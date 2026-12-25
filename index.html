@@ -3,17 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>每日讀經進度</title>
+  <title>大福每日讀經進度</title>
   <link rel="manifest" href="./manifest.json" />
   <style>
     :root {
       --bg: #f8fafc; --card: #ffffff; --text: #1e293b; --muted: #64748b;
       --border: #e2e8f0; --primary: #2563eb; --primary-text: #ffffff;
+      --plan-accent: #2563eb; --plan-soft: #eff6ff;
       --font-size: 18px; --line-height: 1.8;
     }
     body.dark {
       --bg: #0f172a; --card: #1e293b; --text: #f1f5f9; --muted: #94a3b8;
-      --border: #334155; --primary: #3b82f6; --primary-text: #ffffff;
+      --border: #334155; --primary: var(--plan-accent); --primary-text: #ffffff;
+      --plan-soft: rgba(255, 255, 255, 0.06);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -23,20 +25,42 @@
     }
     header {
       position: sticky; top: 0; z-index: 10;
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 12px 16px; background: var(--card); border-bottom: 1px solid var(--border);
+      background: var(--card); border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+    }
+    .app-title {
+      font-size: 18px; font-weight: 700; color: var(--plan-accent);
+      margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between;
+    }
+    .header-controls {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
     }
     select, button, input[type="date"] {
       font-size: 15px; padding: 8px 12px; border-radius: 8px;
       border: 1px solid var(--border); background: var(--card); color: var(--text);
     }
+    #plan-select {
+      flex: 1; font-weight: 600;
+      border-color: var(--plan-accent);
+      background: var(--plan-soft);
+      color: var(--plan-accent);
+    }
     button:disabled { opacity: 0.4; cursor: not-allowed; }
-    button.primary { background: var(--primary); color: var(--primary-text); border: none; font-weight: 600; cursor: pointer; }
+    button.primary {
+      background: var(--plan-accent); color: var(--primary-text);
+      border: none; font-weight: 600; cursor: pointer;
+    }
     .container { max-width: 680px; margin: 0 auto; padding: 16px; }
     .date-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 16px; }
     .card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
-      padding: 20px; margin-bottom: 12px; cursor: pointer;
+      background: var(--card); border: 1px solid var(--border);
+      border-left: 5px solid var(--plan-accent);
+      border-radius: 14px; padding: 20px; margin-bottom: 12px; cursor: pointer;
+    }
+    .plan-badge {
+      display: inline-block; font-size: 12px; font-weight: 600;
+      padding: 3px 8px; border-radius: 999px; margin-bottom: 8px;
+      background: var(--plan-soft); color: var(--plan-accent);
     }
     .card-title { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
     .card-meta { font-size: 14px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
@@ -44,12 +68,11 @@
     .reading-content { font-size: var(--font-size); line-height: var(--line-height); padding: 16px 4px; }
     .verse { margin-bottom: 0.7em; }
     .verse sup { color: var(--muted); font-size: 0.65em; margin-right: 4px; }
-    .reader-nav {
-      display: flex; gap: 10px; margin-top: 14px;
+    .reader-header-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
     }
-    .reader-nav button {
-      flex: 1; padding: 12px; font-weight: 500; cursor: pointer;
-    }
+    .reader-nav { display: flex; gap: 10px; margin-top: 14px; }
+    .reader-nav button { flex: 1; padding: 12px; font-weight: 500; cursor: pointer; }
     .hidden { display: none !important; }
     .sheet {
       position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
@@ -64,12 +87,13 @@
   <!-- 首頁：進度儀表板 -->
   <div id="home-view">
     <header>
-      <select id="plan-select"></select>
-      <div style="display:flex; gap:6px;">
-        <button onclick="document.getElementById('csv-input').click()">匯入</button>
+      <div class="app-title">
+        <span>大福每日讀經進度</span>
         <button onclick="toggleSettings()">Aa</button>
       </div>
-      <input type="file" id="csv-input" accept=".csv" class="hidden" />
+      <div class="header-controls">
+        <select id="plan-select"></select>
+      </div>
     </header>
 
     <div class="container">
@@ -87,9 +111,11 @@
   <!-- 閱讀頁：新標點和合本 -->
   <div id="reader-view" class="hidden">
     <header>
-      <button onclick="showHome()">← 返回</button>
-      <strong id="reader-title"></strong>
-      <button onclick="toggleSettings()">Aa</button>
+      <div class="reader-header-row">
+        <button onclick="showHome()">← 返回</button>
+        <strong id="reader-title"></strong>
+        <button onclick="toggleSettings()">Aa</button>
+      </div>
     </header>
     <div class="container">
       <div id="reader-date-label" style="font-size:13px; color:var(--muted); margin-bottom:4px;"></div>
@@ -126,11 +152,20 @@
   </div>
 
   <script>
-    // ===== 在這裡填入您放在 GitHub 上的 CSV 檔名（支援多份） =====
+    // ===== 在這裡填入您放在雲端 GitHub 上的 CSV 檔名（支援多份） =====
     const AUTO_LOAD_CSVS = [
-      './2027每日研經釋義進度.csv'
-      './一年速讀聖經進度表.csv',
+      './2027_q1.csv'
       // ,'./2027_yearly.csv'
+    ];
+
+    // 不同 CSV 進度表自動循環套用的顏色
+    const PLAN_COLORS = [
+      { accent: '#2563eb', soft: '#eff6ff' }, // 藍
+      { accent: '#059669', soft: '#ecfdf5' }, // 綠
+      { accent: '#d97706', soft: '#fffbeb' }, // 橘
+      { accent: '#7c3aed', soft: '#f5f3ff' }, // 紫
+      { accent: '#db2777', soft: '#fdf2f8' }, // 桃紅
+      { accent: '#0891b2', soft: '#ecfeff' }  // 青
     ];
 
     const USFM_TO_ABBREV = {
@@ -155,12 +190,14 @@
     let plans = {};
     try {
       plans = JSON.parse(localStorage.getItem('bible_plans')) || {};
+      delete plans['範例進度']; // 移除舊版殘留的範例進度
     } catch (e) { plans = {}; }
 
     let doneMap = {};
     try { doneMap = JSON.parse(localStorage.getItem('bible_done')) || {}; } catch (e) { doneMap = {}; }
 
     let currentPlan = localStorage.getItem('current_plan') || Object.keys(plans)[0] || '';
+    if (currentPlan === '範例進度') currentPlan = '';
     let currentDate = new Date().toISOString().slice(0, 10);
     let activeRefKey = '';
     let activePlanIndex = -1;
@@ -168,6 +205,19 @@
     // 註冊 Service Worker
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    // 套用目前選中 CSV 的專屬顏色
+    function applyPlanColor() {
+      const keys = Object.keys(plans);
+      const idx = Math.max(0, keys.indexOf(currentPlan));
+      const color = PLAN_COLORS[idx % PLAN_COLORS.length];
+      document.documentElement.style.setProperty('--plan-accent', color.accent);
+      if (!document.body.classList.contains('dark')) {
+        document.documentElement.style.setProperty('--plan-soft', color.soft);
+      } else {
+        document.documentElement.style.setProperty('--plan-soft', 'rgba(255, 255, 255, 0.06)');
+      }
     }
 
     // 通用 CSV 解析函式
@@ -182,9 +232,9 @@
       return { name: planNameFromCsv || fallbackName, rows };
     }
 
-    // 自動從 GitHub 讀取 AUTO_LOAD_CSVS 清單中的檔案
+    // 僅由雲端 AUTO_LOAD_CSVS 讀取進度表
     async function loadRemoteCsvPlans() {
-      let loadedAny = false;
+      const loadedPlans = {};
       for (const path of AUTO_LOAD_CSVS) {
         try {
           const res = await fetch(path);
@@ -193,25 +243,20 @@
           const fallbackName = path.split('/').pop().replace(/\.csv$/i, '');
           const parsed = parseCsvText(text, fallbackName);
           if (parsed.rows.length) {
-            plans[parsed.name] = parsed.rows;
-            if (!currentPlan || !plans[currentPlan]) currentPlan = parsed.name;
-            loadedAny = true;
+            loadedPlans[parsed.name] = parsed.rows;
           }
         } catch (err) {
           console.warn('自動讀取 CSV 失敗：', path, err);
         }
       }
-      if (loadedAny) {
+      if (Object.keys(loadedPlans).length) {
+        plans = loadedPlans;
+        if (!plans[currentPlan]) currentPlan = Object.keys(plans)[0];
         localStorage.setItem('bible_plans', JSON.stringify(plans));
         localStorage.setItem('current_plan', currentPlan);
-      } else if (!Object.keys(plans).length) {
-        // 若 GitHub 讀不到且本機也沒有任何匯入資料，提供一筆範例避免空白
-        plans['範例進度'] = [
-          { date: new Date().toISOString().slice(0, 10), passage_label: '詩篇 82:1-8', bible_ref: 'PSA.82.1-8' }
-        ];
-        currentPlan = '範例進度';
       }
       renderPlanOptions();
+      applyPlanColor();
       renderList();
     }
 
@@ -248,7 +293,10 @@
     const datePicker = document.getElementById('date-picker');
     function renderPlanOptions() {
       const keys = Object.keys(plans);
-      if (!keys.length) return;
+      if (!keys.length) {
+        planSelect.innerHTML = `<option value="">尚未載入進度表</option>`;
+        return;
+      }
       if (!plans[currentPlan]) currentPlan = keys[0];
       planSelect.innerHTML = keys
         .map(k => `<option value="${k}" ${k === currentPlan ? 'selected' : ''}>${k}</option>`)
@@ -257,6 +305,7 @@
     planSelect.onchange = (e) => {
       currentPlan = e.target.value;
       localStorage.setItem('current_plan', currentPlan);
+      applyPlanColor();
       renderList();
     };
     datePicker.value = currentDate;
@@ -282,6 +331,16 @@
 
     function renderList() {
       const listEl = document.getElementById('reading-list');
+      if (!Object.keys(plans).length) {
+        listEl.innerHTML = `
+          <div class="card" style="cursor:default;">
+            <div class="card-meta" style="margin-top:0;">
+              <span>尚未讀取到雲端 CSV 進度表，請確認 AUTO_LOAD_CSVS 路徑與檔案。</span>
+            </div>
+          </div>`;
+        return;
+      }
+
       const planRows = plans[currentPlan] || [];
       const items = planRows
         .map((item, idx) => ({ ...item, _idx: idx }))
@@ -304,6 +363,7 @@
         const safeLabel = item.passage_label.replace(/'/g, "\\'");
         return `
           <div class="card" onclick="openReader('${safeLabel}', '${item.bible_ref}', '${key}', ${item._idx})">
+            <span class="plan-badge">${currentPlan}</span>
             <div class="card-title">${item.passage_label}</div>
             <div class="card-meta">
               <span>${item.bible_ref}</span>
@@ -326,7 +386,7 @@
       document.getElementById('home-view').classList.add('hidden');
       document.getElementById('reader-view').classList.remove('hidden');
       document.getElementById('reader-title').textContent = title;
-      document.getElementById('reader-date-label').textContent = rowDate;
+      document.getElementById('reader-date-label').textContent = `${currentPlan}・${rowDate}`;
       document.getElementById('mark-done-btn').textContent = doneMap[key] ? '取消已完成' : '標記今日已完成';
 
       document.getElementById('prev-day-btn').disabled = activePlanIndex <= 0;
@@ -402,34 +462,12 @@
       document.getElementById('mark-done-btn').textContent = doneMap[activeRefKey] ? '取消已完成' : '標記今日已完成';
     }
 
-    // 保留本機手動匯入按鈕
-    document.getElementById('csv-input').addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        const fallbackName = file.name.replace(/\.csv$/i, '');
-        const parsed = parseCsvText(ev.target.result, fallbackName);
-        if (parsed.rows.length) {
-          plans[parsed.name] = parsed.rows;
-          currentPlan = parsed.name;
-          localStorage.setItem('bible_plans', JSON.stringify(plans));
-          localStorage.setItem('current_plan', currentPlan);
-          renderPlanOptions();
-          renderList();
-          alert(`已成功匯入「${parsed.name}」（共 ${parsed.rows.length} 筆）`);
-        } else {
-          alert('匯入失敗：請確認 CSV 欄位順序為 date,plan_name,passage_label,bible_ref');
-        }
-      };
-      reader.readAsText(file, 'UTF-8');
-    });
-
     function toggleSettings() { document.getElementById('settings-sheet').classList.toggle('hidden'); }
     function toggleTheme() {
       const isDark = document.body.classList.toggle('dark');
       localStorage.setItem('theme', isDark ? 'dark' : 'light');
       document.getElementById('theme-btn').textContent = isDark ? '切換亮色' : '切換暗色';
+      applyPlanColor();
     }
     function updateFontSize(val) {
       document.documentElement.style.setProperty('--font-size', val + 'px');
@@ -442,6 +480,7 @@
     }
 
     renderPlanOptions();
+    applyPlanColor();
     renderList();
     loadRemoteCsvPlans();
   </script>
