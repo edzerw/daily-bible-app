@@ -10,7 +10,7 @@ const ASSETS = [
 
   // ===== 雲端 CSV 讀經進度表清單（與 index.html 的 AUTO_LOAD_CSVS 保持一致） =====
   './一年速讀聖經進度表.csv',
-   './2027每日研經釋義進度.csv'
+  './2027每日研經釋義進度.csv'
   // './2027_yearly.csv',
   // './2027_psalms.csv'
 ];
